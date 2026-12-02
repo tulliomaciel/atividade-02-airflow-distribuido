@@ -1,0 +1,34 @@
+name: atividade02-workers
+
+services:
+  airflow-worker:
+    image: apache/airflow:2.10.3
+    env_file: [.env]
+    environment:
+      AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@atividade02-postgres:5432/airflow
+      AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://airflow:airflow@atividade02-postgres:5432/airflow
+      AIRFLOW__CELERY__BROKER_URL: redis://atividade02-redis:6379/0
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: America/Sao_Paulo
+      AIRFLOW__CELERY__WORKER_CONCURRENCY: "1"
+      AIRFLOW__CELERY__WORKER_PREFETCH_MULTIPLIER: "1"
+      CALANGO_DATABASE_URL: postgresql://airflow:airflow@atividade02-postgres:5432/airflow
+    command:
+      - bash
+      - -c
+      - >-
+        celery --app airflow.providers.celery.executors.celery_executor.app
+        worker --queues default --pool=solo --concurrency=1
+    volumes:
+      - ../airflow-scheduler/dags:/opt/airflow/dags
+      - ../airflow-scheduler/logs:/opt/airflow/logs
+      - ../airflow-scheduler/plugins:/opt/airflow/plugins
+    stop_grace_period: 90s
+    networks: [scheduler-net]
+
+networks:
+  scheduler-net:
+    external: true
+    name: atividade02-airflow-net
+

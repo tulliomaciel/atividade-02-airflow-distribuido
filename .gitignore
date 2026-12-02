@@ -1,0 +1,7 @@
+.env
+**/.env
+airflow-scheduler/logs/
+evidencias/
+__pycache__/
+*.pyc
+
