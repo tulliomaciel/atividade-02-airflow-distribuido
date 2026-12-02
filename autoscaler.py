@@ -115,6 +115,26 @@ def estado_tarefas_airflow() -> tuple[int | None, int | None]:
     return int(correspondencia.group(1)), int(correspondencia.group(2))
 
 
+def consumo_interrompido(resposta: str | None, celery_id: str) -> bool:
+    if resposta is None:
+        return False
+    return (
+        f"{celery_id}: OK" in resposta
+        and "no longer consuming from default" in resposta
+    )
+
+
+def restaurar_consumo(celery_id: str) -> None:
+    executar(
+        [
+            "docker", "exec", "atividade02-scheduler", "celery", "--app", APP_CELERY,
+            "control", "add_consumer", "default", "-d", celery_id, "--timeout", "10",
+        ],
+        timeout=45,
+        exigir=False,
+    )
+
+
 def escalar(quantidade: int) -> None:
     executar(
         [
@@ -166,8 +186,16 @@ def drenar_e_reduzir(atual: int) -> bool:
         timeout=45,
         exigir=False,
     )
-    if resposta is None:
-        registrar(atual, pendentes_redis(), None, None, "manter", f"nao foi possivel cancelar o consumo de {nome}")
+    if not consumo_interrompido(resposta, celery_id):
+        restaurar_consumo(celery_id)
+        registrar(
+            atual,
+            pendentes_redis(),
+            None,
+            None,
+            "manter",
+            f"Celery nao confirmou a interrupcao do consumo de {nome}",
+        )
         return False
 
     limite = time.monotonic() + 120
@@ -185,6 +213,7 @@ def drenar_e_reduzir(atual: int) -> bool:
             return True
         time.sleep(3)
     ativas, enfileiradas = estado_tarefas_airflow()
+    restaurar_consumo(celery_id)
     registrar(atual, pendentes_redis(), ativas, enfileiradas, "manter", f"drenagem de {nome} excedeu 120s")
     return False
 
